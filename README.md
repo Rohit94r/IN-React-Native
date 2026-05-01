@@ -11,7 +11,7 @@ npx prisma generate
 npm run dev
 ```
 
-Swagger docs run at `GET /docs`.
+The backend has a styled API landing page at `GET /`, and Swagger docs run at `GET /docs`.
 
 ## Deployment
 
@@ -27,4 +27,3 @@ Set the environment variables from `.env.example`, then run:
 npm run build
 npm start
 ```
-
