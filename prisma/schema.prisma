@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  NON_BINARY
+  OTHER
+}
+
+enum KycStatus {
+  NOT_UPLOADED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum MediaType {
+  PHOTO
+  KYC_VIDEO
+  EVIDENCE
+}
+
+enum SwipeAction {
+  LIKE
+  PASS
+}
+
+enum MatchStatus {
+  ACTIVE
+  UNMATCHED
+  BLOCKED
+}
+
+enum RejectionReason {
+  BLURRY_VIDEO
+  FACE_MISMATCH
+  UNDERAGE
+  POLICY_VIOLATION
+  OTHER
+}
+
+enum ReportReason {
+  HARASSMENT
+  FAKE_PROFILE
+  SPAM
+  EXPLICIT_CONTENT
+  SAFETY_CONCERN
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum SubscriptionTier {
+  FREE
+  PREMIUM
+  ELITE
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  NEW_MATCH
+  NEW_MESSAGE
+  KYC_UPDATE
+  LIKE
+  FAVORITE
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  firebaseUid        String             @unique @map("firebase_uid")
+  phone              String?            @unique
+  email              String?            @unique
+  name               String?
+  dob                DateTime?
+  age                Int?
+  gender             Gender?
+  interestedIn       Gender[]           @default([])
+  bio                String?
+  goals              String[]           @default([])
+  interests          String[]           @default([])
+  latitude           Float?
+  longitude          Float?
+  city               String?
+  country            String?
+  role               Role               @default(USER)
+  kycStatus          KycStatus          @default(NOT_UPLOADED) @map("kyc_status")
+  isProfileComplete  Boolean            @default(false) @map("is_profile_complete")
+  isDiscoverable     Boolean            @default(false) @map("is_discoverable")
+  isBanned           Boolean            @default(false) @map("is_banned")
+  isBoosted          Boolean            @default(false) @map("is_boosted")
+  lastLoginAt        DateTime?          @map("last_login_at")
+  lastSeenAt         DateTime?          @map("last_seen_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  media              Media[]
+  devices            UserDevice[]
+  swipesMade         Swipe[]            @relation("SwipesMade")
+  swipesReceived     Swipe[]            @relation("SwipesReceived")
+  matchesA           Match[]            @relation("MatchesA")
+  matchesB           Match[]            @relation("MatchesB")
+  messagesSent       Message[]          @relation("MessagesSent")
+  messagesReceived   Message[]          @relation("MessagesReceived")
+  favoritesMade      Favorite[]         @relation("FavoritesMade")
+  favoritesReceived  Favorite[]         @relation("FavoritesReceived")
+  wishlists          Wishlist[]
+  reportsMade        Report[]           @relation("ReportsMade")
+  reportsReceived    Report[]           @relation("ReportsReceived")
+  blocksMade         Block[]            @relation("BlocksMade")
+  blocksReceived     Block[]            @relation("BlocksReceived")
+  subscriptions      Subscription[]
+  compatibilityFrom  CompatibilityScore[] @relation("CompatibilityFrom")
+  compatibilityTo    CompatibilityScore[] @relation("CompatibilityTo")
+
+  @@index([kycStatus, isProfileComplete])
+  @@index([latitude, longitude])
+  @@index([lastSeenAt])
+  @@map("users")
+}
+
+model Media {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  type      MediaType
+  url       String
+  key       String
+  mimeType  String    @map("mime_type")
+  sizeBytes Int       @map("size_bytes")
+  isPrimary Boolean   @default(false) @map("is_primary")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("media")
+}
+
+model Swipe {
+  id        String      @id @default(uuid())
+  swiperId String      @map("swiper_id")
+  targetId String      @map("target_id")
+  action    SwipeAction
+  createdAt DateTime    @default(now()) @map("created_at")
+  swiper    User        @relation("SwipesMade", fields: [swiperId], references: [id], onDelete: Cascade)
+  target    User        @relation("SwipesReceived", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([swiperId, targetId])
+  @@index([targetId, action])
+  @@map("swipes")
+}
+
+model Match {
+  id        String      @id @default(uuid())
+  userAId   String      @map("user_a_id")
+  userBId   String      @map("user_b_id")
+  status    MatchStatus @default(ACTIVE)
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+  userA     User        @relation("MatchesA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User        @relation("MatchesB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([userAId, userBId])
+  @@index([userAId, status])
+  @@index([userBId, status])
+  @@map("matches")
+}
+
+model Message {
+  id         String    @id @default(uuid())
+  matchId    String    @map("match_id")
+  senderId   String    @map("sender_id")
+  receiverId String    @map("receiver_id")
+  body       String
+  readAt     DateTime? @map("read_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  match      Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sender     User      @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User      @relation("MessagesReceived", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+  @@index([receiverId, readAt])
+  @@map("messages")
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  targetId  String   @map("target_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation("FavoritesMade", fields: [userId], references: [id], onDelete: Cascade)
+  target    User     @relation("FavoritesReceived", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetId])
+  @@map("favorites")
+}
+
+model Wishlist {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  shareSlug String   @unique @map("share_slug")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     WishlistItem[]
+
+  @@map("wishlists")
+}
+
+model WishlistItem {
+  id         String   @id @default(uuid())
+  wishlistId String   @map("wishlist_id")
+  targetId   String   @map("target_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+
+  @@unique([wishlistId, targetId])
+  @@map("wishlist_items")
+}
+
+model Report {
+  id          String       @id @default(uuid())
+  reporterId  String       @map("reporter_id")
+  reportedId  String       @map("reported_id")
+  reason      ReportReason
+  status      ReportStatus @default(OPEN)
+  details     String?
+  evidenceUrl String?      @map("evidence_url")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  reporter    User         @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported    User         @relation("ReportsReceived", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@index([reportedId, status])
+  @@map("reports")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  blocker   User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@map("blocks")
+}
+
+model UserDevice {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  fcmToken  String   @unique @map("fcm_token")
+  platform  String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_devices")
+}
+
+model NotificationLog {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  sentAt    DateTime?        @map("sent_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("notification_logs")
+}
+
+model ModerationLog {
+  id              String           @id @default(uuid())
+  adminId          String           @map("admin_id")
+  userId           String           @map("user_id")
+  action           String
+  rejectionReason  RejectionReason? @map("rejection_reason")
+  remarks          String?
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("moderation_logs")
+}
+
+model SubscriptionPlan {
+  id        String           @id @default(uuid())
+  tier      SubscriptionTier @unique
+  name      String
+  priceInr  Int              @map("price_inr")
+  features  String[]         @default([])
+  createdAt DateTime         @default(now()) @map("created_at")
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                 String            @id @default(uuid())
+  userId             String            @map("user_id")
+  planId             String            @map("plan_id")
+  razorpayCustomerId String?           @map("razorpay_customer_id")
+  startsAt           DateTime          @map("starts_at")
+  endsAt             DateTime          @map("ends_at")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan               SubscriptionPlan  @relation(fields: [planId], references: [id])
+  payments           PaymentLog[]
+
+  @@index([userId, endsAt])
+  @@map("subscriptions")
+}
+
+model PaymentLog {
+  id                     String        @id @default(uuid())
+  subscriptionId          String?       @map("subscription_id")
+  razorpayOrderId         String?       @map("razorpay_order_id")
+  razorpayPaymentId       String?       @map("razorpay_payment_id")
+  status                  PaymentStatus @default(CREATED)
+  amountInr               Int           @map("amount_inr")
+  rawPayload              Json?         @map("raw_payload")
+  createdAt               DateTime      @default(now()) @map("created_at")
+  subscription            Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  @@index([razorpayOrderId])
+  @@map("payment_logs")
+}
+
+model CompatibilityScore {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  targetId  String   @map("target_id")
+  score     Float
+  breakdown Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation("CompatibilityFrom", fields: [userId], references: [id], onDelete: Cascade)
+  target    User     @relation("CompatibilityTo", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetId])
+  @@index([userId, score])
+  @@map("compatibility_scores")
+}
